@@ -16,7 +16,7 @@ __all__ = [
 ]
 
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
 
@@ -86,6 +86,16 @@ class ThermalBudget:
         budgets: dict[DeviceType, int] | None = None,
     ) -> None:
         config = budgets if budgets is not None else DEFAULT_BUDGETS
+        for dt, max_agents in config.items():
+            if not isinstance(max_agents, int):
+                raise TypeError(
+                    f"Budget for {dt.value!r} must be an int, "
+                    f"got {type(max_agents).__name__!r}"
+                )
+            if max_agents < 0:
+                raise ValueError(
+                    f"Budget for {dt.value!r} must be >= 0, got {max_agents}"
+                )
         self._devices: dict[DeviceType, DeviceBudget] = {
             dt: DeviceBudget(device_type=dt, max_agents=max_agents)
             for dt, max_agents in config.items()
@@ -109,8 +119,17 @@ class ThermalBudget:
         return sum(d.current_agents for d in self._devices.values())
 
     def device_budget(self, device: DeviceType) -> DeviceBudget:
-        """Get the budget for a specific device."""
-        return self._devices[device]
+        """Get the budget for a specific device.
+
+        Raises:
+            KeyError: If the device is not present in this ThermalBudget.
+        """
+        try:
+            return self._devices[device]
+        except KeyError:
+            raise KeyError(
+                f"Device {device!r} not tracked by this ThermalBudget"
+            ) from None
 
     def can_spawn(self, device: DeviceType) -> bool:
         """Check if there's room on the given device for another agent.
